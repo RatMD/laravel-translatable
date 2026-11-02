@@ -1,6 +1,10 @@
 rat.md/laravel-translatable
 ===========================
 
+**Version 0.1.4 (Beta)**
+
+- Fix: Reuse eager-loaded translations to avoid N+1 queries and invalidate stale translations after writes or removals.
+
 Most Laravel “translatable” packages force you to either convert your translatable attributes into a 
 JSON column on the same table (for storing all strings on one place), or requires you to create and 
 maintain a dedicated `{model}_translations` table for each model.
@@ -127,6 +131,22 @@ $post->withLocale('de', function ($model) {
     echo $model->title;
 });
 ```
+
+### Eager loading translations
+
+Load translations together with model collections to avoid one additional query per model:
+
+```php
+$posts = Post::with('translations')->get();
+
+foreach ($posts as $post) {
+    echo $post->in('de')->title;
+}
+```
+
+A loaded relation is authoritative: a missing locale falls back to the model's base value
+without another query. When constraining the relation to specific locales, include every locale
+you intend to read. Saving or removing translations invalidates the loaded relation.
 
 ### Querying by locale
 

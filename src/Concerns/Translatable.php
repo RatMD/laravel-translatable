@@ -85,6 +85,8 @@ trait Translatable
      */
     public function flushTranslationCache(?string $locale = null): void
     {
+        $this->unsetRelation('translations');
+
         if ($locale === null) {
             $this->translationCache = [];
         } else {
@@ -157,6 +159,12 @@ trait Translatable
      */
     public function getTranslationModel(string $locale)
     {
+        if ($this->relationLoaded('translations')) {
+            return $this->getRelation('translations')->first(
+                static fn (Model $translation): bool => $translation->getAttribute('locale') === $locale
+            );
+        }
+
         $modelType = $this->getMorphClass();
         $cacheKey = implode(':', [$locale, $this->getKey(), $modelType]);
 
@@ -422,6 +430,8 @@ trait Translatable
                 $translation->save();
             }
         }
+
+        $this->flushTranslationCache($locale);
     }
 
     /**

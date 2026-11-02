@@ -1,6 +1,10 @@
 rat.md/laravel-translatable / Changelog
 =======================================
 
+## Version 0.1.4 (Beta)
+- Fix: Reuse eager-loaded translations, including missing locales, to avoid N+1 queries.
+- Fix: Invalidate translation caches and loaded relations after writes or removals.
+
 ## Version 0.1.3 (Beta)
 - Add: Support for Laravel 13.
 - Add: PHPDoc Typings.
