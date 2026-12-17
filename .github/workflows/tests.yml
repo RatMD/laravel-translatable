@@ -37,6 +37,13 @@ jobs:
                   php-version: '8.4'
                   extensions: mongodb, pdo_mysql, pdo_pgsql, pdo_sqlite
                   coverage: none
+            - name: Prepare Laravel 11 SQLite compatibility test
+              if: matrix.laravel == 11
+              run: |
+                  # Current MongoDB releases require Laravel 12+. This job only tests SQLite.
+                  composer remove --dev mongodb/laravel-mongodb --no-update --no-interaction
+                  # Allow Laravel 11 only in this runner and keep its advisories visible.
+                  composer config --json policy.advisories.ignore '{"laravel/framework":{"constraint":"11.*","on-audit":false,"reason":"Isolated Laravel 11 compatibility tests only. Keep advisory reporting enabled."}}'
             - run: composer update --with "laravel/framework:^${{ matrix.laravel }}.0" --prefer-dist --no-interaction
             - run: php vendor/bin/pest
               env:

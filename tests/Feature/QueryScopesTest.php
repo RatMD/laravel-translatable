@@ -62,6 +62,10 @@ it('composes locale ordering with filtering, pagination, projection and a second
     $query = $class::select('title')->whereMissingLocale('es')
         ->orderByLocale('de', 'title')->where('content', 'yes')->orderByLocale('fr', 'title', 'desc');
 
+    // Both rows sort as "A" in German. Only the French order breaks the tie.
+    $ascending = (clone $query)->reorder()->orderByLocale('de', 'title')->orderByLocale('fr', 'title');
+    expect($ascending->get()->pluck('title')->all())->toBe(['Z', 'B', 'C']);
+
     $page = (clone $query)->paginate(1, ['*'], 'page', 2);
     expect($page->total())->toBe(3)
         ->and($page->first()->title)->toBe('Z')

@@ -8,8 +8,8 @@
 
 ---
 
-rat.md/laravel-translatable - Translatable Models for Laravel
-=============================================================
+A RAT solution for translatable Eloquent models
+===============================================
 
 Most Laravel translatable packages force you to either convert your translatable attributes into a 
 JSON column on the same table (for storing all strings on one place), or requires you to create and 
@@ -234,7 +234,10 @@ npm run dev
 ```
 
 Use `npm run build` to generate the static site in `.vitepress/dist` and `npm run preview`
-to check it under `/laravel-translatable/`.
+to check it under `/laravel-translatable/`. Or simple visit
+
+- the [Documentation Page](https://docs.rat.md/laravel-translatable) or
+- the [GitHub Pages](https://ratmd.github.io/laravel-translatable) mirror.
 
 ## Testing
 

@@ -170,8 +170,11 @@ trait HasTranslationScopes
             return $query;
         }
 
+        // MariaDB can merge identical ORDER BY subqueries with different locale bindings.
+        // Give each projection a distinct alias while keeping the locale parameterized.
+        $alias = 'localized_value_'.count($builder->orders ?? []);
         $subquery = $this->translationQuery()
-            ->select("strings->$key")
+            ->select("strings->$key as $alias")
             ->whereColumn('model_id', $this->getQualifiedKeyName())
             ->where('model_type', $this->getMorphClass())
             ->where('locale', $locale)
