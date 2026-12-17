@@ -8,7 +8,7 @@
         "eloquent",
         "translatable"
     ],
-    "homepage": "https://rat.md/laravel-translatable",
+    "homepage": "https://docs.rat.md/laravel-translatable",
     "license": "MIT",
     "authors": [
         {
