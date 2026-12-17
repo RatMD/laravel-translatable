@@ -13,11 +13,17 @@
                         <Button :href="withBase('/guide/start.html')">Get started <IconArrowRight :size="19" /></Button>
                         <Button variant="outline" :href="withBase('/reference/overview.html')">API reference</Button>
                     </div>
-                    <button class="install" type="button" @click="copy" aria-label="Copy Composer install command">
-                        <span aria-hidden="true">$</span><code>{{ command }}</code>
-                        <IconCheck v-if="copied" :size="18" /><IconCopy v-else :size="18" />
-                    </button>
-                    <small role="status">{{ status }}</small>
+                    <div class="install-command">
+                        <button class="install" type="button" @click="copy" aria-label="Copy Composer install command">
+                            <span aria-hidden="true">$</span><code>{{ command }}</code>
+                            <IconCheck v-if="copied" :size="18" /><IconCopy v-else :size="18" />
+                        </button>
+                        <span role="status">
+                            <Transition name="copy-tip">
+                                <span v-if="status" class="copy-tooltip">{{ status }}</span>
+                            </Transition>
+                        </span>
+                    </div>
                 </div>
 
                 <div class="demo">
@@ -97,7 +103,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { onUnmounted, ref } from 'vue';
 import { useData, withBase } from 'vitepress';
 import type { RatThemeConfig } from '@rat.md/vitepress-theme/config';
 import { Button, Eyebrow, Section } from '@rat.md/fur';
@@ -110,24 +116,26 @@ const { theme } = useData<RatThemeConfig>();
 const command = 'composer require ' + theme.value.rat.packageName;
 const copied = ref(false);
 const status = ref('');
+let timer: ReturnType<typeof setTimeout>;
 
 async function copy() {
     try {
         await navigator.clipboard.writeText(command);
         copied.value = true;
-        status.value = 'Command copied.';
+        status.value = 'Command copied';
     } catch {
-        status.value = 'Select the command above to copy it manually.';
+        copied.value = false;
+        status.value = 'Select the command to copy it manually.';
     }
-}
 
-watch(status, (_, __, onCleanup) => {
-    const timer = setTimeout(() => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
         copied.value = false;
         status.value = '';
-    }, 3500);
-    onCleanup(() => clearTimeout(timer));
-});
+    }, copied.value ? 2000 : 4000);
+}
+
+onUnmounted(() => clearTimeout(timer));
 
 const bubblePath = 'M18 0H160Q178 0 178 18V59Q178 77 160 77H67L38 99L42 77H18Q0 77 0 59V18Q0 0 18 0Z';
 const bubbles = [
@@ -190,8 +198,8 @@ h1 b, .install span { color: var(--color-secondary); }
 .lead { font-size: 18px; line-height: 1.65; color: #c6d0cc; max-width: 485px; margin: 24px 0 30px; }
 .actions, .install, .updates { display: flex; align-items: center; gap: 12px; }
 .actions { flex-wrap: wrap; flex-shrink: 0; }
+.install-command { position: relative; width: fit-content; max-width: 100%; margin-top: 24px; }
 .install {
-    margin-top: 24px;
     color: #e6ece9;
     font: 14px var(--vp-font-family-mono);
     cursor: pointer;
@@ -200,8 +208,35 @@ h1 b, .install span { color: var(--color-secondary); }
 }
 .install code { user-select: all; overflow-wrap: anywhere; }
 .install svg { flex-shrink: 0; color: #b7c4c0; }
-.install:hover svg, small { color: var(--color-secondary); }
-small { display: block; min-height: 22px; }
+.install:hover svg { color: var(--color-secondary); }
+.copy-tooltip {
+    position: absolute;
+    bottom: calc(100% + 9px);
+    right: -4px;
+    z-index: 1;
+    width: max-content;
+    max-width: 100%;
+    padding: 6px 10px;
+    background: #101214;
+    color: white;
+    box-shadow: 0 2px 8px #0003;
+    font-size: 13px;
+    line-height: 1.4;
+    pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+    .copy-tip-enter-active { transition: opacity 160ms ease-out, translate 160ms ease-out; }
+    .copy-tip-leave-active { transition: opacity 120ms ease-in, translate 120ms ease-in; }
+    .copy-tip-enter-from, .copy-tip-leave-to { opacity: 0; translate: 0 5px; }
+}
+.copy-tooltip::after {
+    content: '';
+    position: absolute;
+    top: 100%;
+    right: 8px;
+    border: 5px solid transparent;
+    border-top-color: #101214;
+}
 .demo { position: relative; min-width: 0; max-width: 550px; }
 .globe { display: block; width: 100%; }
 .guides { padding: 48px 0 36px; }
