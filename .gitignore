@@ -25,8 +25,8 @@ _ide_helper_models.php
 /.vscode
 
 # Misc
-phpunit.xml
-phpstan.neon
+.env
+.env.testing
 testbench.yaml
 /.vitepress/dist
 /.vitepress/cache
