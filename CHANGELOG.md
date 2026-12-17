@@ -1,6 +1,18 @@
 rat.md/laravel-translatable / Changelog
 =======================================
 
+## Version 0.2.0 (Beta)
+- Add: Set and forget translations in bulk. Check locales and translated fields.
+- Add: Search with `whereAnyLocale()` and sort MongoDB results with `orderByLocale()`.
+- Update: Split storage and query scopes into separate traits.
+- Fix: Eager load translations after localized sorting to avoid N+1 queries.
+- Fix: Validate query keys and directions. Preserve filters, selections and ordering.
+- Fix: Respect base locale casts, pending values and serialization visibility.
+- Fix: Encrypt translated values for encrypted casts.
+- Fix: Delete translations on hard deletes and keep them on soft deletes.
+- Fix: Detect the translation model and inherit the parent connection.
+- Fix: Protect SQL writes with transactions and update MongoDB fields atomically.
+
 ## Version 0.1.4 (Beta)
 - Fix: Reuse eager-loaded translations, including missing locales, to avoid N+1 queries.
 - Fix: Invalidate translation caches and loaded relations after writes or removals.

@@ -10,7 +10,7 @@ class Translation extends Model
      * The table associated with the model.
      * @var string|null
      */
-    protected $collection = 'translations';
+    protected $table = 'translations';
 
     /**
      * The attributes that are mass assignable.

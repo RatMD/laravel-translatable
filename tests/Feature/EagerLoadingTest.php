@@ -82,3 +82,37 @@ it('invalidates lazy and eager caches after removing a field or its last transla
         ->and($post->getTranslations('de'))->toBe([])
         ->and($post->translations()->where('locale', 'de')->exists())->toBeFalse();
 })->with([false, true]);
+
+
+it('batches translations after localized sorting, including missing locales', function () {
+    $class = get_post_class();
+    for ($i = 0; $i < 12; $i++) {
+        $class::create(['title' => ['en' => "Base $i", 'de' => "Deutsch $i", 'fr' => "Français $i"]]);
+    }
+    $class::create(['title' => 'Base only']);
+
+    app()->setLocale('de');
+    $connection = DB::connection();
+    $connection->enableQueryLog();
+    $connection->flushQueryLog();
+    try {
+        $posts = $class::whereNotNull('title')->orderBy('content')->orderByLocale('de', 'title')->get();
+        $titles = $posts->map(fn ($post) => $post->title);
+        expect($titles)->toHaveCount(13)->toContain('Base only', 'Deutsch 0')
+            ->and($posts->map(fn ($post) => $post->in('fr')->title))->toContain('Français 0')
+            ->and($connection->getQueryLog())->toHaveCount(2);
+    } finally {
+        $connection->disableQueryLog();
+    }
+});
+
+it('preserves explicit eager loading constraints and supports opting out', function () {
+    $class = get_post_class();
+    $class::create(['title' => ['en' => 'Base', 'de' => 'D', 'fr' => 'F']]);
+    $post = $class::with(['translations' => fn ($q) => $q->where('locale', 'de')])
+        ->orderByLocale('de', 'title')->firstOrFail();
+    expect($post->translations)->toHaveCount(1)
+        ->and($post->in('fr')->title)->toBe('Base')
+        ->and($class::orderByLocale('de', 'title')->without('translations')->first()->relationLoaded('translations'))
+        ->toBeFalse();
+});

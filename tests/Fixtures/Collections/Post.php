@@ -9,7 +9,7 @@ class Post extends Model
 {
     use Translatable;
 
-    protected $collection = 'posts';
+    protected $table = 'posts';
     protected $guarded = [];
     protected $translatable = ['title', 'meta'];
     protected $casts = [

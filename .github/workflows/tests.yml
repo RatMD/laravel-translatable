@@ -1,0 +1,48 @@
+name: Tests
+
+on: [push, pull_request]
+
+permissions:
+    contents: read
+
+jobs:
+    test:
+        runs-on: ubuntu-latest
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - { laravel: 11, driver: sqlite }
+                    - { laravel: 12, driver: sqlite }
+                    - { laravel: 13, driver: sqlite }
+                    - { laravel: 12, driver: mysql, image: 'mysql:8.4', port: 3306, user: root }
+                    - { laravel: 12, driver: mariadb, image: 'mariadb:11', port: 3306, user: root }
+                    - { laravel: 12, driver: pgsql, image: 'postgres:16', port: 5432, user: postgres }
+                    - { laravel: 12, driver: mongodb, image: 'mongo:8', port: 27017 }
+        services:
+            database:
+                image: ${{ matrix.image || '' }}
+                env:
+                    MYSQL_DATABASE: translatable_test_ci
+                    MYSQL_ROOT_PASSWORD: testing
+                    MYSQL_ROOT_HOST: '%'
+                    POSTGRES_DB: translatable_test_ci
+                    POSTGRES_PASSWORD: testing
+                ports:
+                    - ${{ matrix.port || 3306 }}:${{ matrix.port || 3306 }}
+        steps:
+            - uses: actions/checkout@v4
+            - uses: shivammathur/setup-php@v2
+              with:
+                  php-version: '8.4'
+                  extensions: mongodb, pdo_mysql, pdo_pgsql, pdo_sqlite
+                  coverage: none
+            - run: composer update --with "laravel/framework:^${{ matrix.laravel }}.0" --prefer-dist --no-interaction
+            - run: php vendor/bin/pest
+              env:
+                  DB_CONNECTION: ${{ matrix.driver }}
+                  DB_HOST: 127.0.0.1
+                  DB_PORT: ${{ matrix.port }}
+                  DB_DATABASE: translatable_test_ci
+                  DB_USERNAME: ${{ matrix.user || 'null' }}
+                  DB_PASSWORD: ${{ matrix.user && 'testing' || 'null' }}

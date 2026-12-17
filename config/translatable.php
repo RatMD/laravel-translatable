@@ -7,7 +7,7 @@ return [
      |--------------------------------------------------------------------------
      |
      | List of cast types and cast classes that should be treated array-like.
-     | Used to determine whether a translatable attribute should be stores
+     | Used to determine whether a translatable attribute should be stored
      | as array or interpreted as locale-to-value array map.
      |
      */
@@ -39,9 +39,9 @@ return [
      | Translation model
      |--------------------------------------------------------------------------
      |
-     | The Eloquent model that represents the translations. This class will be
-     | used by the Translatable trait to store and retrieve localized values.
+     | Leave null to choose the SQL or MongoDB model automatically.
+     | Set a custom model class here or on the parent model.
      |
      */
-    'translatable_model' => \Rat\Translatable\Models\Translation::class,
+    'translatable_model' => null,
 ];

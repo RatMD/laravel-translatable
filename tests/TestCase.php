@@ -9,15 +9,6 @@ use Orchestra\Testbench\TestCase as Orchestra;
 class TestCase extends Orchestra
 {
     /**
-     * Setup the test environment.
-     * @return void
-     */
-    protected function setUp(): void
-    {
-        parent::setUp();
-    }
-
-    /**
      * Clean up the testing environment before the next test.
      * @return void
      */
@@ -25,6 +16,9 @@ class TestCase extends Orchestra
     {
         if (config('database.default') === 'mongodb') {
             $conn = app('db')->connection('mongodb');
+            if (!preg_match('/^translatable_test_[a-z0-9_]+$/D', $conn->getDatabaseName())) {
+                throw new \RuntimeException('Refusing to clear a non-test MongoDB database.');
+            }
             $db   = $conn->getMongoClient()->selectDatabase($conn->getDatabaseName());
             foreach (['posts', 'translations'] as $col) {
                 $db->selectCollection($col)->deleteMany([]);
@@ -82,7 +76,7 @@ class TestCase extends Orchestra
                 break;
             case 'mariadb':
                 $app['config']->set('database.connections.mariadb', [
-                    'driver'    => 'mysql',
+                    'driver'    => 'mariadb',
                     'host'      => env('DB_HOST', '127.0.0.1'),
                     'port'      => env('DB_PORT', 3306),
                     'database'  => env('DB_DATABASE', 'testing'),
@@ -108,6 +102,9 @@ class TestCase extends Orchestra
                 ]);
                 break;
             case 'mongodb':
+                if (!preg_match('/^translatable_test_[a-z0-9_]+$/D', (string) env('DB_DATABASE'))) {
+                    throw new \RuntimeException('Use a dedicated translatable_test_* database for MongoDB tests.');
+                }
                 $app['config']->set('database.connections.mongodb', [
                     'driver'   => 'mongodb',
                     'host'     => env('DB_HOST', '127.0.0.1'),
@@ -116,7 +113,6 @@ class TestCase extends Orchestra
                     'username' => env('DB_USERNAME', null),
                     'password' => env('DB_PASSWORD', null),
                 ]);
-                $app['config']->set('translatable.translatable_model', \Rat\Translatable\Collections\Translation::class);
                 $app['config']->set('translatable.test_model', \Rat\Translatable\Tests\Fixtures\Collections\Post::class);
                 break;
             default:
@@ -128,7 +124,6 @@ class TestCase extends Orchestra
                 ]);
         }
 
-        // Optionale Locale für Tests
         $app['config']->set('translatable.array_like_attributes', ['options']);
         $app['config']->set('app.fallback_locale', 'en');
         $app['config']->set('app.locale', 'en');

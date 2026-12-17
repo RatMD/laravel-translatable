@@ -2,184 +2,32 @@
 
 namespace Rat\Translatable\Concerns;
 
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
-use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\HasMany;
-use Rat\Translatable\Collections\Translation as MongoDBTranslation;
-use Rat\Translatable\Models\Translation;
+use InvalidArgumentException;
 
 /**
+ * Read and write localized attributes on an Eloquent model.
+ *
  * @property-read array<string, array<string, mixed>> $localizations
- * @property-read \Illuminate\Database\Eloquent\Collection<int, \Illuminate\Database\Eloquent\Model> $translations
+ * @property-read \Illuminate\Database\Eloquent\Collection $translations
  * @mixin \Illuminate\Database\Eloquent\Model
  */
 trait Translatable
 {
+    use HasTranslationScopes;
+    use ManagesTranslationStorage;
+
     /**
-     * Holds pending translations to be saved.
-     * @var array
+     * Collect unsaved attribute values by locale.
+     * @var array<string, array<string, mixed>>
      */
     protected $pendingTranslations = [];
 
     /**
-     * Cached translations for quick lookup by locale.
-     * @var array<string,MongoDBTranslation|Translation|null>
-     */
-    protected array $translationCache = [];
-
-    /**
-     * Currently active locale for this model instance.
-     * @var mixed
+     * Override the application locale for this model instance.
+     * @var string|null
      */
     protected $currentLocale = null;
-
-    /**
-     * Boot the Translatable trait and register model event listeners.
-     * @return void
-     */
-    static public function bootTranslatable()
-    {
-        static::saved(function (Model $model) {
-            if (empty($model->pendingTranslations)) {
-                return;
-            }
-
-            $modelType = $model->getMorphClass();
-            foreach ($model->pendingTranslations as $locale => $attributes) {
-                $translation = $model->translationQuery()->firstOrNew([
-                    'model_id'   => $model->getKey(),
-                    'model_type' => $modelType,
-                    'locale'     => $locale,
-                ]);
-
-                $strings = $translation->strings ?? [];
-                foreach ($attributes as $attrKey => $attrValue) {
-                    $strings[$attrKey] = $attrValue;
-                }
-                $translation->strings = $strings;
-                $translation->save();
-
-                $model->flushTranslationCache($locale);
-            }
-            $model->pendingTranslations = [];
-        });
-    }
-
-    /**
-     * Check whether the current connection (or given target) uses the MongoDB driver.
-     * @param null|Builder|Model $target
-     * @return bool
-     */
-    protected function isMongo(null|Builder|Model $target = null): bool
-    {
-        $target ??= $this;
-        $conn = $target instanceof Builder ? $target->getModel()->getConnection() : $target->getConnection();
-        return method_exists($conn, 'getDriverName') && $conn->getDriverName() === 'mongodb';
-    }
-
-    /**
-     * Clear the translation cache, either for a specific locale or for all.
-     * @param null|string $locale
-     * @return void
-     */
-    public function flushTranslationCache(?string $locale = null): void
-    {
-        $this->unsetRelation('translations');
-
-        if ($locale === null) {
-            $this->translationCache = [];
-        } else {
-            $cacheKey = implode(':', [$locale, $this->getKey(), $this->getMorphClass()]);
-            unset($this->translationCache[$cacheKey]);
-        }
-    }
-
-    /**
-     * Resolve which translation model class should be used.
-     * @return string
-     * @throws InvalidArgumentException
-     */
-    protected function getTranslationModelClass(): string
-    {
-        $default = $this->isMongo($this) ? MongoDBTranslation::class: Translation::class;
-        $class = property_exists($this, 'translationModel') && $this->translationModel
-            ? $this->translationModel
-            : config('translatable.translatable_model', $default);
-
-        if (!is_string($class) || !class_exists($class)) {
-            throw new \InvalidArgumentException(sprintf(
-                'Invalid translatable model class "%s". Make sure it exists and is loadable.',
-                (string) $class
-            ));
-        }
-
-        if ($this->isMongo($this)) {
-            if ($class !== MongoDBTranslation::class && !is_subclass_of($class, MongoDBTranslation::class)) {
-                throw new \InvalidArgumentException(sprintf(
-                    'The translatable model "%s" must extend %s.',
-                    $class, MongoDBTranslation::class
-                ));
-            }
-        } else {
-            if ($class !== Translation::class && !is_subclass_of($class, Translation::class)) {
-                throw new \InvalidArgumentException(sprintf(
-                    'The translatable model "%s" must extend %s.',
-                    $class, Translation::class
-                ));
-            }
-        }
-
-        return $class;
-    }
-
-    /**
-     * Create a new instance of the translation model.
-     * @return Model
-     * @throws InvalidArgumentException
-     */
-    protected function newTranslationModel(): Model
-    {
-        return app()->make($this->getTranslationModelClass());
-    }
-
-    /**
-     * Get a new query builder for the translation model.
-     * @return Builder
-     */
-    protected function translationQuery(): Builder
-    {
-        return $this->newTranslationModel()->newQuery();
-    }
-
-    /**
-     * Retrieve the translation model for the given locale (with caching).
-     * @param string $locale
-     * @return mixed
-     */
-    public function getTranslationModel(string $locale)
-    {
-        if ($this->relationLoaded('translations')) {
-            return $this->getRelation('translations')->first(
-                static fn (Model $translation): bool => $translation->getAttribute('locale') === $locale
-            );
-        }
-
-        $modelType = $this->getMorphClass();
-        $cacheKey = implode(':', [$locale, $this->getKey(), $modelType]);
-
-        if (!array_key_exists($cacheKey, $this->translationCache)) {
-            $this->translationCache[$cacheKey] = $this->translationQuery()
-                ->where([
-                    'model_id'   => $this->getKey(),
-                    'model_type' => $modelType,
-                    'locale'     => $locale,
-                ])
-                ->first();
-        }
-
-        return $this->translationCache[$cacheKey];
-    }
 
     /**
      * Return the list of cast types considered as "array-like".
@@ -269,390 +117,242 @@ trait Translatable
      */
     public function withLocale(?string $locale, callable $callback)
     {
-        $previous = $this->currentLocale ?? app()->getLocale();
+        $previous = $this->currentLocale;
         $this->locale($locale);
 
         try {
             return $callback($this);
         } finally {
-            $this->locale($previous);
+            $this->currentLocale = $previous;
         }
     }
 
     /**
-     * Retrieve a model attribute, applying translations if available for the current locale.
-     * @param mixed $key
+     * Validate the attribute name against the declared translatable fields.
+     * @param string $key
+     * @return void
+     * @throws InvalidArgumentException
+     */
+    protected function assertTranslatable(string $key): void
+    {
+        if (!in_array($key, $this->translatable ?? [], true)
+            || !preg_match('/^[a-zA-Z_][a-zA-Z0-9_]*$/D', $key)) {
+            throw new InvalidArgumentException(sprintf(
+                'The attribute "%s" is not a valid translatable attribute on %s.', $key, static::class
+            ));
+        }
+    }
+
+    /**
+     * Read a translated attribute in the active locale or delegate to Eloquent.
+     * @param string $key
      * @return mixed
      */
     public function getAttribute($key)
     {
-        $locale = $this->currentLocale ?? app()->getLocale();
-        $translatable = $this->translatable ?? [];
-        if ($locale == $this->getBaseLocale() || !in_array($key, $translatable)) {
+        if (!in_array($key, $this->translatable ?? [], true)) {
             return parent::getAttribute($key);
         }
 
-        $translation = $this->getTranslationModel($locale);
-        if ($translation && isset($translation->strings[$key])) {
-            return $translation->strings[$key];
-        } else {
-            return parent::getAttribute($key);
-        }
+        return $this->getTranslation($this->currentLocale ?? app()->getLocale(), $key);
     }
 
     /**
-     * Set a model attribute, redirecting to translations if needed.
-     * @param mixed $key
+     * Assign a locale map or write a single value in the active locale.
+     * @param string $key
      * @param mixed $value
      * @return mixed
+     * @throws InvalidArgumentException
      */
     public function setAttribute($key, $value)
     {
-        $translatable = $this->translatable ?? [];
-        if (!in_array($key, $translatable)) {
+        if (!in_array($key, $this->translatable ?? [], true)) {
             return parent::setAttribute($key, $value);
         }
 
         if (is_array($value) && !$this->isArrayLikeField($key)) {
-            $keys = array_keys($value);
-            $isLocaleMap = !empty($keys) && collect($keys)->every(
-                fn ($k) => is_string($k) && preg_match('/^[a-z]{2}(?:-[A-Z]{2})?$/', $k)
-            );
-
-            if ($isLocaleMap) {
-                foreach ($value as $locale => $translated) {
-                    if ($locale === $this->getBaseLocale()) {
-                        parent::setAttribute($key, $translated);
-                    } else {
-                        $this->pendingTranslations[$locale][$key] = $translated;
-                    }
+            foreach (array_keys($value) as $locale) {
+                if (!is_string($locale) || !preg_match('/^[a-z]{2,3}(?:[-_][a-z0-9]{2,8})*$/iD', $locale)) {
+                    throw new InvalidArgumentException("Invalid locale map for {$key}. Declare an array-like cast for arrays.");
                 }
-                return $this;
             }
-
-            throw new \InvalidArgumentException(sprintf(
-                'Translatable attribute "%s" received an array but is not declared array-like. Add an array-like cast ($casts) or add it to translatableArrayAttributes.',
-                $key
-            ));
-        } else {
-            $locale = $this->currentLocale ?? app()->getLocale();
-            if ($locale === $this->getBaseLocale()) {
-                parent::setAttribute($key, $value);
-            } else {
-                $this->pendingTranslations[$locale][$key] = $value;
+            if (!$value) {
+                throw new InvalidArgumentException("Empty locale map for {$key}.");
             }
+            foreach ($value as $locale => $translated) {
+                $this->setTranslation($locale, $key, $translated);
+            }
+            return $this;
         }
+
+        return $this->setTranslation($this->currentLocale ?? app()->getLocale(), $key, $value);
+    }
+
+    /**
+     * Set a base attribute or queue a translated value for the next save.
+     * @param string $locale
+     * @param string $key
+     * @param mixed $value
+     * @return static
+     * @throws InvalidArgumentException
+     */
+    public function setTranslation(string $locale, string $key, mixed $value): static
+    {
+        $this->assertTranslatable($key);
+        if (trim($locale) === '' || is_numeric($locale)) {
+            throw new InvalidArgumentException('A non-numeric locale is required.');
+        }
+        if ($locale === $this->getBaseLocale()) {
+            parent::setAttribute($key, $value);
+        } else {
+            $this->pendingTranslations[$locale][$key] = $value;
+        }
+
         return $this;
     }
 
     /**
-     * Set a translation value for a specific attribute and locale.
+     * Merge fields into one locale without replacing omitted values.
      * @param string $locale
-     * @param string $key
-     * @param mixed $value
-     * @return $this
-     * @throws InvalidArgumentException
+     * @param array<string, mixed> $translations
+     * @return static
      */
-    public function setTranslation(string $locale, string $key, mixed $value)
+    public function setTranslations(string $locale, array $translations): static
     {
-        if (isset($this->translatable) && in_array($key, $this->translatable)) {
-            if ($locale === $this->getBaseLocale()) {
-                $this->setAttribute($key, $value);
-            } else {
-                if (!isset($this->pendingTranslations)) {
-                    $this->pendingTranslations = [];
-                }
-                $this->pendingTranslations[$locale][$key] = $value;
-            }
-            return $this;
+        foreach (array_keys($translations) as $key) {
+            $this->assertTranslatable($key);
         }
-        throw new \InvalidArgumentException(
-            sprintf('The attribute "%s" is not marked as translatable on %s.', $key, static::class)
-        );
+        foreach ($translations as $key => $value) {
+            $this->setTranslation($locale, $key, $value);
+        }
+
+        return $this;
     }
 
     /**
-     * Get a translation value for a specific attribute and locale.
+     * Read a field in the requested locale with optional fallback to the base value.
      * @param string $locale
      * @param string $key
      * @param bool $fallback
      * @return mixed
-     * @throws InvalidArgumentException
      */
-    public function getTranslation(string $locale, string $key, bool $fallback = true)
+    public function getTranslation(string $locale, string $key, bool $fallback = true): mixed
     {
-        $translatable = $this->translatable ?? [];
-        if (!in_array($key, $translatable)) {
-            throw new \InvalidArgumentException(
-                sprintf('The attribute "%s" is not marked as translatable on %s.', $key, static::class)
-            );
-        }
-
+        $this->assertTranslatable($key);
         if ($locale === $this->getBaseLocale()) {
-            return $this->getAttributeFromArray($key) ?? $this->getAttribute($key);
+            return parent::getAttribute($key);
         }
 
-        $translation = $this->getTranslationModel($locale);
-        if ($translation && isset($translation->strings[$key])) {
-            return $translation->strings[$key];
+        if (array_key_exists($key, $this->pendingTranslations[$locale] ?? [])) {
+            $value = $this->pendingTranslations[$locale][$key];
         } else {
-            return $fallback ? ($this->getAttributeFromArray($key) ?? $this->getAttribute($key)) : null;
+            $value = $this->decodeTranslation($key, $this->getTranslationModel($locale)?->strings[$key] ?? null);
         }
+
+        return $value ?? ($fallback ? parent::getAttribute($key) : null);
     }
 
     /**
-     * Get all translations for the model, or only for a specific locale.
+     * Check for a non-null field value without falling back to another locale.
+     * @param string $locale
+     * @param string $key
+     * @return bool
+     */
+    public function hasTranslation(string $locale, string $key): bool
+    {
+        return $this->getTranslation($locale, $key, false) !== null;
+    }
+
+    /**
+     * Check whether the locale is the base locale or has stored or pending translations.
+     * @param string $locale
+     * @return bool
+     */
+    public function hasLocale(string $locale): bool
+    {
+        return $locale === $this->getBaseLocale()
+            || !empty($this->pendingTranslations[$locale])
+            || $this->getTranslationModel($locale) !== null;
+    }
+
+    /**
+     * Return stored and pending translations for one or all non-base locales.
      * @param null|string $locale
      * @return array
      */
     public function getTranslations(?string $locale = null): array
     {
-        $map = $this->localizations;
-        return $locale ? ($map[$locale] ?? []) : $map;
-    }
+        if ($locale !== null) {
+            if ($locale === $this->getBaseLocale()) {
+                return [];
+            }
+            return $this->mergeTranslations($locale, (array) ($this->getTranslationModel($locale)?->strings ?? []));
+        }
 
-    /**
-     * Remove a translation for a given attribute and locale.
-     * @param string $locale
-     * @param string $key
-     * @return void
-     */
-    public function removeTranslation(string $locale, string $key): void
-    {
-        $translation = $this->getTranslationModel($locale);
-        if ($translation) {
-            $strings = $translation->strings;
-            unset($strings[$key]);
-            if (empty($strings)) {
-                $translation->delete();
-            } else {
-                $translation->strings = $strings;
-                $translation->save();
+        $map = $this->pendingTranslations;
+        if ($this->exists) {
+            foreach ($this->translations as $row) {
+                $map[$row->locale] = $this->mergeTranslations($row->locale, (array) $row->strings);
             }
         }
 
-        $this->flushTranslationCache($locale);
+        return $map;
     }
 
     /**
-     * Define the "translations" relationship (morph-many).
-     * @return HasMany
+     * Decode stored fields and overlay pending changes for one locale.
+     * @param string $locale
+     * @param array<string, mixed> $strings
+     * @return array
      */
-    public function translations(): HasMany
+    private function mergeTranslations(string $locale, array $strings): array
     {
-        return $this->hasMany($this->getTranslationModelClass(), 'model_id')
-            ->where('model_type', $this->getMorphClass());
+        foreach ($strings as $key => $value) {
+            $strings[$key] = $this->decodeTranslation($key, $value);
+        }
+
+        return array_replace($strings, $this->pendingTranslations[$locale] ?? []);
     }
 
     /**
-     * Accessor: Return all localizations for the model as an array.
-     * @return Attribute<array, never>
+     * Expose the translation map through the localizations accessor.
+     * @return Attribute
      */
     public function localizations(): Attribute
     {
-        return Attribute::make(
-            get: fn (): array => $this->translations
-                ->mapWithKeys(fn ($model) => [$model->locale => $model->strings])
-                ->toArray()
-        );
+        return Attribute::make(get: fn (): array => $this->getTranslations());
     }
 
     /**
-     * Convert the model to array, applying the current locale if necessary.
-     * @return array
+     * Apply translations to the attributes selected for serialization.
+     * @return array<string, mixed>
      */
-    public function toArray()
+    public function attributesToArray()
     {
-        $array = parent::toArray();
+        $array = parent::attributesToArray();
         $locale = $this->currentLocale ?? app()->getLocale();
-        if ($locale != $this->getBaseLocale()) {
+        if ($locale !== $this->getBaseLocale()) {
             foreach ($this->translatable ?? [] as $key) {
-                $array[$key] = $this->getAttribute($key);
+                if (array_key_exists($key, $array)) {
+                    $array[$key] = $this->getTranslation($locale, $key, false) ?? $array[$key];
+                }
             }
         }
+
         return $array;
     }
 
     /**
-     * Scope: Filter models where a given attribute has a translation in the specified locale.
-     * @param Builder $query
-     * @param string $locale
-     * @param string $key
-     * @param string $value
-     * @return Builder
+     * Exclude raw translation records unless explicitly listed as visible.
+     * @return array
      */
-    public function scopeWhereLocale(Builder $query, string $locale, string $key, string $value)
+    public function relationsToArray()
     {
-        $driver = $query->getModel()->getConnection()->getDriverName();
-        if ($driver === 'mongodb') {
-            return $query->whereHas('translations', function ($q) use ($locale, $key, $value) {
-                $q->where('locale', $locale)->where("strings.$key", $value);
-            });
-        } else {
-            $model = $query->getModel();
-            return $query->whereHas('translations', function ($q) use ($model, $locale, $key, $value) {
-                $q->where('locale', $locale);
-                $model->jsonWhere($q, 'strings', $key, $value);
-            });
-        }
-    }
-
-    /**
-     * Scope: Filter models that have at least one translation for the specified locale.
-     * @param Builder $query
-     * @param string $locale
-     * @return Builder
-     */
-    public function scopeWhereHasLocale(Builder $query, string $locale): Builder
-    {
-        $driver = $query->getModel()->getConnection()->getDriverName();
-        if ($driver === 'mongodb') {
-            return $query->whereHas('translations', function ($q) use ($query, $locale) {
-                $q->where('locale', $locale)->where('model_type', $query->getModel()->getMorphClass());
-            });
-        } else {
-            $model = $query->getModel();
-            return $query->whereHas('translations', function ($q) use ($model, $locale) {
-                $q->where('locale', $locale)->where('model_type', $model->getMorphClass());
-            });
-        }
-    }
-
-    /**
-     * Scope: Filter models that are missing a translation for the specified locale.
-     * @param Builder $query
-     * @param string $locale
-     * @return Builder
-     */
-    public function scopeWhereMissingLocale(Builder $query, string $locale): Builder
-    {
-        $driver = $query->getModel()->getConnection()->getDriverName();
-        if ($driver === 'mongodb') {
-            $model = $query->getModel();
-            return $query->whereDoesntHave('translations', function ($q) use ($model, $locale) {
-                $q->where('locale', $locale)->where('model_type', $model->getMorphClass());
-            });
-        } else {
-            $model = $query->getModel();
-            $table = $this->newTranslationModel()->getTable();
-            $local = $model->getTable();
-            $morph = $model->getMorphClass();
-            $localKey = $model->getKeyName();
-
-            return $query
-                ->leftJoin($table, function ($join) use ($table, $local, $morph, $locale, $localKey) {
-                    $join->on("{$table}.model_id", '=', "$local.{$localKey}")
-                        ->where("{$table}.model_type", '=', $morph)
-                        ->where("{$table}.locale", '=', $locale);
-                })
-                ->whereNull("{$table}.{$localKey}")
-                ->select("$local.*");
-        }
-    }
-
-    /**
-     * Scope: Alias for whereMissingLocale().
-     * @param Builder $query
-     * @param string $locale
-     * @return Builder
-     */
-    public function scopeWhereDoesntHaveLocale(Builder $query, string $locale): Builder
-    {
-        return $this->scopeWhereMissingLocale($query, $locale);
-    }
-
-    /**
-     * Scope: Order models by the translated value of a given attribute for a specific locale.
-     * @param Builder $query
-     * @param string $locale
-     * @param mixed $key
-     * @param string $direction
-     * @return Builder
-     * @throws InvalidArgumentException
-     * @throws RuntimeException
-     */
-    public function scopeOrderByLocale(Builder $query, string $locale, string $key, string $direction = 'ASC')
-    {
-        $driver = $query->getModel()->getConnection()->getDriverName();
-        if ($driver === 'mongodb') {
-            throw new \RuntimeException(sprintf(
-                'Driver "%s" not supported in scopeOrderByLocale(). Supported: mysql, mariadb, pgsql, sqlite.',
-                $driver
-            ));
+        $array = parent::relationsToArray();
+        if (!in_array('translations', $this->getVisible(), true)) {
+            unset($array['translations']);
         }
 
-        if ($key === '') {
-            throw new \InvalidArgumentException(
-                sprintf('The JSON key must not be empty on class %s.', static::class)
-            );
-        }
-
-        $dir = strtoupper($direction) === 'DESC' ? 'DESC' : 'ASC';
-        $model = $this->newTranslationModel();
-        $table = $model->getTable();
-        $morph = $this->getMorphClass();
-        $local = $this->getTable();
-        $localKey = $this->getKeyName();
-
-        // Join
-        $query->leftJoin($table, function ($join) use ($localKey, $locale, $morph, $local, $table) {
-            $join->on("{$table}.model_id", '=', "{$local}.{$localKey}")
-                ->where("{$table}.model_type", '=', $morph)
-                ->where("{$table}.locale", '=', $locale);
-        });
-
-        // driver-specific order expression
-        $order = match ($driver) {
-            'mysql', 'mariadb' => sprintf(
-                'COALESCE(JSON_UNQUOTE(JSON_EXTRACT(%s.strings, \'$."%s"\')), %s.%s)',
-                $table, str_replace('"', '\"', $key), $local, $key
-            ),
-            'pgsql' => sprintf(
-                'COALESCE((%s.strings->>\'%s\'), %s.%s)',
-                $table, str_replace("'", "''", $key), $local, $key
-            ),
-            'sqlite' => sprintf(
-                'COALESCE(json_extract(%s.strings, \'$."%s"\'), %s.%s)',
-                $table, str_replace('"', '\"', $key), $local, $key
-            ),
-            default => throw new \RuntimeException(sprintf(
-                'Driver "%s" not supported in scopeOrderByLocale(). Supported: mysql, mariadb, pgsql, sqlite.',
-                $driver
-            )),
-        };
-
-        // Return
-        return $query->orderByRaw($order . ' ' . $dir)->select("{$local}.*");
-    }
-
-    /**
-     * Add a JSON WHERE clause for the given driver and key/value pair.
-     * @param Builder $query
-     * @param string $column
-     * @param string $key
-     * @param string $value
-     * @return Builder
-     * @throws InvalidArgumentException
-     */
-    protected function jsonWhere(Builder $query, string $column, string $key, string $value)
-    {
-        if ($key === '') {
-            throw new \InvalidArgumentException(
-                sprintf('The JSON key must not be empty on "%s" on class %s.', $column, static::class)
-            );
-        }
-
-        $driver = $query->getModel()->getConnection()->getDriverName();
-        return match ($driver) {
-            'mysql'     => $query->where("{$column}->{$key}", $value),
-            'mariadb'   => $query->whereRaw("JSON_UNQUOTE(JSON_EXTRACT({$column}, '$.\"{$key}\"')) = ?", [$value]),
-            'pgsql'     => $query->whereRaw("({$column}->>'$key') = ?", [$value]),
-            'sqlite'    => $query->whereRaw("json_extract({$column}, '$.$key') = ?", [$value]),
-            'mongodb'   => $query->where("{$column}.{$key}", $value),
-            default     => throw new \RuntimeException(sprintf(
-                'JSON queries are not supported for driver "%s". Supported: mysql, mariadb, pgsql, sqlite and mongodb.',
-                $driver
-            )),
-        };
+        return $array;
     }
 }

@@ -1,7 +1,7 @@
 {
     "name": "rat.md/laravel-translatable",
-    "version": "0.1.4",
-    "description": "Awesome translatable Laravel Eloquent models (for MySQL, MariaDB, PostgreSQL, SQLite & MongoDB).",
+    "version": "0.2.0",
+    "description": "Multilingual Laravel Eloquent models with automatic fallback, locale-aware queries and support for SQL and MongoDB.",
     "keywords": [
         "rat",
         "laravel",
@@ -24,8 +24,8 @@
         "illuminate/database": "^11.0|^12.0|^13.0"
     },
     "require-dev": {
-        "orchestra/testbench": "^9.0|^10.0",
-        "mongodb/laravel-mongodb": "^5.0",
+        "orchestra/testbench": "^9.0|^10.0|^11.0",
+        "mongodb/laravel-mongodb": "^5.8.2",
         "nunomaduro/collision": "^8.8",
         "pestphp/pest": "^4.0",
         "pestphp/pest-plugin-laravel": "^4.0"

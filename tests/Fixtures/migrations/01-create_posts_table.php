@@ -26,6 +26,7 @@ return new class extends Migration
                 $table->json('meta')->nullable();
                 $table->json('options')->nullable();
                 $table->timestamps();
+                $table->softDeletes();
             });
         }
     }

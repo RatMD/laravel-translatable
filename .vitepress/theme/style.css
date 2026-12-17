@@ -1,0 +1,86 @@
+/* Laravel primary with the shared rat.md secondary palette. */
+html:root {
+    --color-primary: #f74b31;
+    --color-primary-hover: #ff7059;
+    --color-rat-teal: var(--color-primary);
+    --rat-teal: var(--color-primary);
+    --primary-on-light: #b63421;
+    --vp-c-brand-1: var(--primary-on-light);
+    --vp-c-brand-2: #992b19;
+    --vp-c-brand-3: #be3823;
+    --vp-c-brand-soft: #f74b311a;
+}
+
+html:root.dark {
+    --accent-readable: #ff806b;
+    --vp-c-brand-1: var(--accent-readable);
+    --vp-c-brand-2: #ff9c8b;
+    --vp-c-brand-3: var(--color-primary);
+    --vp-c-brand-soft: #f74b3126;
+}
+
+html div.VPLocalSearchBox {
+    --vp-c-brand-1: #ff806b;
+    --vp-local-search-result-selected-bg: #391e20;
+    --vp-local-search-result-selected-border: var(--color-primary);
+    --vp-local-search-highlight-bg: #ff806b;
+}
+
+html div.VPLocalSearchBox .search-bar:focus-within,
+html div.VPLocalSearchBox .result.selected {
+    background: var(--vp-local-search-result-selected-bg);
+    box-shadow: inset 0 0 0 1px var(--vp-c-brand-1);
+}
+
+.vp-doc :is(h2, h3, h4) {
+    overflow-wrap: anywhere;
+}
+
+.vp-doc a.VPBadge {
+    color: var(--vp-c-brand-1);
+}
+
+html .rat-search-empty-icon {
+    background: var(--vp-c-brand-soft);
+}
+
+/* Keep the project menu below the angled logo on small screens. */
+@media (max-width: 768px) {
+    html:root {
+        --vp-nav-height: 168px;
+    }
+
+    .rat-header .rat-header-inner {
+        padding-top: 110px;
+        align-items: center;
+    }
+
+    header.rat-header {
+        --header-height: var(--vp-nav-height);
+    }
+}
+
+@media (max-width: 360px) {
+    .rat-header .rat-project-trigger {
+        font-size: 16px;
+        gap: 4px;
+    }
+
+    .rat-project-trigger .rat-project-mark {
+        display: none;
+    }
+}
+
+/* Leave room for all three header links on compact desktops. */
+@media (min-width: 1051px) and (max-width: 1200px) {
+    .rat-header .rat-project-trigger {
+        font-size: 19px;
+        gap: 6px;
+        padding-inline: 0;
+        white-space: nowrap;
+    }
+
+    .rat-header .rat-social-list {
+        --social-gap: 2px;
+    }
+}
