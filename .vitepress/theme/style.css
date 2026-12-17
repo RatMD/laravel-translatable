@@ -40,6 +40,11 @@ html div.VPLocalSearchBox .result.selected {
     color: var(--vp-c-brand-1);
 }
 
+/* Match Fur's direct-child stacking order through the VitePress router opt-out. */
+.rat-header-inner > .vp-raw > .rat-project-trigger {
+    z-index: 5;
+}
+
 html .rat-search-empty-icon {
     background: var(--vp-c-brand-soft);
 }
